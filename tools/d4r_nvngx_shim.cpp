@@ -3508,6 +3508,62 @@ static std::wstring asi_directory()
     return directory;
 }
 
+static void add_bundled_hip_to_path()
+{
+    const std::wstring plugins = asi_directory();
+    if (plugins.empty())
+        return;
+    const std::wstring directory = plugins + L"\\d4r\\hip\\bin";
+    if (GetFileAttributesW((directory + L"\\amdhip64_7.dll").c_str()) == INVALID_FILE_ATTRIBUTES)
+        return;
+
+    const DWORD required = GetEnvironmentVariableW(L"PATH", nullptr, 0);
+    std::vector<wchar_t> buffer(required > 0 ? required : 1);
+    const DWORD length = GetEnvironmentVariableW(L"PATH", buffer.data(), static_cast<DWORD>(buffer.size()));
+    if (required > 0 && length >= static_cast<DWORD>(buffer.size()))
+    {
+        logf("OptiScaler plugin: PATH is too long to add the bundled HIP runtime");
+        return;
+    }
+
+    const std::wstring current(buffer.data(), length);
+    std::wstring candidate = directory;
+    while (!candidate.empty() && (candidate.back() == L'\\' || candidate.back() == L'/'))
+        candidate.pop_back();
+    for (size_t start = 0; start <= current.size();)
+    {
+        const size_t end = current.find(L';', start);
+        std::wstring entry = current.substr(start, end == std::wstring::npos ? end : end - start);
+        if (entry.size() >= 2 && entry.front() == L'"' && entry.back() == L'"')
+            entry = entry.substr(1, entry.size() - 2);
+        while (!entry.empty() && (entry.back() == L'\\' || entry.back() == L'/'))
+            entry.pop_back();
+        if (_wcsicmp(entry.c_str(), candidate.c_str()) == 0)
+            return;
+        if (end == std::wstring::npos)
+            break;
+        start = end + 1;
+    }
+
+    const std::wstring updated = directory + (current.empty() ? L"" : L";") + current;
+    if (updated.size() >= 32767)
+    {
+        logf("OptiScaler plugin: PATH would exceed the Windows environment limit");
+        return;
+    }
+    if (!SetEnvironmentVariableW(L"PATH", updated.c_str()))
+    {
+        logf("OptiScaler plugin: adding bundled HIP to PATH failed (%lu)", GetLastError());
+        return;
+    }
+    if (_wputenv_s(L"PATH", updated.c_str()) != 0)
+    {
+        logf("OptiScaler plugin: updated process PATH, but could not update the C runtime PATH");
+        return;
+    }
+    logf("OptiScaler plugin: added bundled HIP runtime to PATH before NGX initialization");
+}
+
 // OptiScaler calls this after LoadLibrary returns, outside our DllMain but still inside its own, before the game creates
 // a device. Under Wine that is when d4r\d4r_boot.dll sets up what the full release's OptiScaler imports it for: the
 // NVIDIA identity (instead of Steam launch options) and DLSS-G's Vulkan layer. Its DllMain does the work and is made for
@@ -4179,6 +4235,8 @@ D4R_EXPORT bool OptiPluginInit(const OptiPluginApi* api, OptiPlugin* plugin)
         return false;
     g_opti = api;
     g_optiPlugin = plugin;
+
+    add_bundled_hip_to_path();
 
     // Both RR backends are prepared at NGX init; saved [Plugin.d4r] values win over d4r.ini (whose values only fill
     // unset variables). Nothing here may load a library: OptiScaler can call this from its DllMain.
