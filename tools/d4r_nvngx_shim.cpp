@@ -3509,19 +3509,24 @@ static std::wstring asi_directory()
     return directory;
 }
 
-static void add_bundled_hip_to_path()
+static void add_hip_runtime_to_path()
 {
+    std::wstring directory;
     const std::wstring plugins = asi_directory();
-    if (plugins.empty())
-        return;
-    const std::wstring directory = plugins + L"\\d4r\\hip\\bin";
-    const auto update = d4r::win::add_hip_runtime_directory_to_path(directory);
+    const std::wstring bundledDirectory = plugins.empty() ? std::wstring{} : plugins + L"\\d4r\\hip\\bin";
+    const auto update = d4r::win::add_hip_runtime_to_path(bundledDirectory, &directory);
     if (update.result == d4r::win::HipPathResult::Added)
-        logf("OptiScaler plugin: added bundled HIP runtime to PATH before NGX initialization");
+        logf("OptiScaler plugin: added HIP runtime directory %ls to PATH before NGX initialization",
+             directory.c_str());
+    else if (update.result == d4r::win::HipPathResult::AlreadyPresent)
+        logf("OptiScaler plugin: HIP runtime directory already on PATH: %ls", directory.c_str());
     else if (update.result == d4r::win::HipPathResult::Failed ||
              update.result == d4r::win::HipPathResult::PathTooLong)
-        logf("OptiScaler plugin: adding bundled HIP runtime to PATH failed (%lu)",
+        logf("OptiScaler plugin: adding HIP runtime directory %ls to PATH failed (%lu)",
+             directory.c_str(),
              static_cast<unsigned long>(update.error));
+    else if (update.result == d4r::win::HipPathResult::RuntimeMissing)
+        logf("OptiScaler plugin: no amdhip64_7.dll found in HIP_PATH or the bundled D4R HIP directory");
 }
 
 // OptiScaler calls this after LoadLibrary returns, outside our DllMain but still inside its own, before the game creates
@@ -4196,7 +4201,7 @@ D4R_EXPORT bool OptiPluginInit(const OptiPluginApi* api, OptiPlugin* plugin)
     g_opti = api;
     g_optiPlugin = plugin;
 
-    add_bundled_hip_to_path();
+    add_hip_runtime_to_path();
 
     // Both RR backends are prepared at NGX init; saved [Plugin.d4r] values win over d4r.ini (whose values only fill
     // unset variables). Nothing here may load a library: OptiScaler can call this from its DllMain.
