@@ -1,6 +1,6 @@
 # D4R + OptiScaler for AMD RDNA 2
 
-**Experimental D4R + OptiScaler integration for DLSS SR on AMD RDNA 2 via ZLUDA/HIP. Includes the upstream NGX redirection fix from D4R PR #70. Tested on RX 6800 16 GB. Shared for community testing.
+**Experimental D4R + OptiScaler integration for DLSS SR on AMD RDNA 2 via ZLUDA/HIP. Includes the upstream NGX redirection fix from D4R [PR #70](https://github.com/countervolts/d4r/pull/70). Tested on RX 6800 16 GB. Shared for community testing.
 
 **Software versions**
 
