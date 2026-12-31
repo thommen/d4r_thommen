@@ -41,6 +41,7 @@ jobs:
             mingw-w64-x86_64-glslang
             mingw-w64-x86_64-vulkan-headers
             mingw-w64-x86_64-python
+            coreutils
       - name: Build NGX shim with MSYS2 MinGW-w64
         shell: msys2 {0}
         env:
