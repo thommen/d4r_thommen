@@ -1,0 +1,58 @@
+name: Windows D3D12 fence build
+
+on:
+  push:
+    branches: [fix/d3d12-input-readiness-fence]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-clang
+            mingw-w64-x86_64-glslang
+            mingw-w64-x86_64-vulkan-headers
+            mingw-w64-x86_64-python
+      - name: Build NGX shim with MSYS2 MinGW-w64
+        shell: msys2 {0}
+        env:
+          VULKAN_INCLUDE: /mingw64/include
+          MINGW_CXX: g++
+          CLANG_CL: clang-cl
+        run: |
+          set -o pipefail
+          bash scripts/build_d4r_nvngx_shim.sh 2>&1 | tee build-windows.log
+      - name: Build and run the D3D12 split regression on WARP
+        shell: msys2 {0}
+        run: |
+          set -o pipefail
+          g++ -std=c++20 -O2 -Itools tools/test_d3d12_split.cpp -ld3d12 -ldxgi -static -o build/test_d3d12_split.exe
+          ./build/test_d3d12_split.exe --warp 2>&1 | tee d3d12-split-test.log
+      - name: Record artifact hash
+        if: always()
+        shell: msys2 {0}
+        run: |
+          if test -f build/d4r_nvngx.dll; then sha256sum build/d4r_nvngx.dll > build/d4r_nvngx.dll.sha256; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: d4r-windows-d3d12-fence
+          path: |
+            build/d4r_nvngx.dll
+            build/d4r/d4r_nvngx.dll
+            build/test_d3d12_split.exe
+            build/d4r_nvngx.dll.sha256
+            build-windows.log
+            d3d12-split-test.log
+          if-no-files-found: warn
