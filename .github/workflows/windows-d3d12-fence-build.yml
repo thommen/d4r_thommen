@@ -74,7 +74,7 @@ jobs:
         shell: msys2 {0}
         run: |
           set -euo pipefail
-          cmp -s build/d4r.asi build/d4r_nvngx.dll
+          test "$(sha256sum build/d4r.asi | cut -d ' ' -f 1)" = "$(sha256sum build/d4r_nvngx.dll | cut -d ' ' -f 1)"
           mkdir -p build/deploy/OptiScaler/plugins/d4r build/deploy/verification
           cp build/d4r.asi build/deploy/OptiScaler/plugins/d4r.asi
           cp build/d4r_nvngx.dll build/deploy/OptiScaler/plugins/d4r/nvngx.dll
