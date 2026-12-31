@@ -1,132 +1,149 @@
-# d4r (dlss 4 radeon)
+# D4R + OptiScaler for AMD RDNA 2
 
-## Experimental OptiScaler integration for AMD RX 6800
+## Experimental Windows integration tested on AMD RX 6800
 
-This is an unofficial, experimental Windows integration between D4R 0.2.1
-and a compatible [OptiScaler fork](https://github.com/thommen/OptiScaler_thommen),
-tested on an AMD Radeon RX 6800 16 GB (RDNA 2). It was encountered while
-playing *The Blood of Dawnwalker*; it was not selected as a formal benchmark.
+**Software versions**
 
-The working configuration used D4R's ZLUDA/HIP route, `FrameAge=1`, DLSS
-Super Resolution preset K and Helix SR for Frame Generation. D4R provides
-Super Resolution; D4R is not the DLSS Frame Generation implementation in this
-configuration.
+- **D4R:** 0.2.1 — Windows x64, candidate build from commit [`bc5eafbc6b62412e25d175363d2ef17ab06eb43b`](https://github.com/thommen/d4r_thommen/commit/bc5eafbc6b62412e25d175363d2ef17ab06eb43b).
+- **OptiScaler:** Nightly — compatibility proxy candidate from commit [`58890d48f8085f596990e408638317a2948c8a96`](https://github.com/thommen/OptiScaler_thommen/commit/58890d48f8085f596990e408638317a2948c8a96).
 
-The D4R candidate build is commit
-[`bc5eafbc6b62412e25d175363d2ef17ab06eb43b`](https://github.com/thommen/d4r_thommen/commit/bc5eafbc6b62412e25d175363d2ef17ab06eb43b).
-The included OptiScaler proxy is a compatibility-build candidate from commit
-[`58890d48f8085f596990e408638317a2948c8a96`](https://github.com/thommen/OptiScaler_thommen/commit/58890d48f8085f596990e408638317a2948c8a96),
-not an independently confirmed copy of the exact OptiScaler Nightly used in
-the successful gameplay run.
+**[DOWNLOAD — Experimental Windows x64 package](https://github.com/thommen/d4r_thommen/releases/download/thommen-d4r-optiscaler-experimental-2026.12.31/d4r-optiscaler-release-preview.zip)**
 
-This three-binary package is experimental and is shared for community testing
-and feedback. It is not a universal compatibility claim or a perfect solution.
-Some frame-pacing irregularity remains under investigation. The existing
-`d4r.ini`, `[Latency] FrameAge=1`, both `nvcuda.dll` files and HIP/ZLUDA
-runtime directories must be preserved.
+**Release page:** [Experimental release](https://github.com/thommen/d4r_thommen/releases/tag/thommen-d4r-optiscaler-experimental-2026.12.31)
 
-Links:
-[D4R fork](https://github.com/thommen/d4r_thommen),
-[OptiScaler fork](https://github.com/thommen/OptiScaler_thommen),
-[original D4R](https://github.com/countervolts/d4r),
-[original OptiScaler](https://github.com/optiscaler/OptiScaler).
+**Test hardware:** AMD Radeon RX 6800 16 GB (RDNA 2, gfx1030), Intel Core i7-12700K, 32 GB DDR4-3200, Windows 11.
 
-want to run xess (xmx) on radeon? check out [x4r](https://github.com/countervolts/x4r)!
+**Game used for testing:** The Blood of Dawnwalker. It was simply the game I happened to be playing when I encountered the compatibility problem, not a formal benchmark.
 
-nightly releases for d4r can be found [here](https://github.com/countervolts/d4r-nightly)
+> **IMPORTANT — FrameAge setting**
+>
+> The tested RX 6800 configuration uses `FrameAge=1`.
+>
+> If D4R hangs during startup or while processing the first frame, check:
+>
+> `<GameFolder>\OptiScaler\plugins\d4r\d4r.ini`
+>
+> Under the `[Latency]` section, set:
+>
+> ```ini
+> [Latency]
+> FrameAge=1
+> ```
+>
+> If the section already exists, change the existing value rather than creating a duplicate.
+>
+> This setting bypasses the D3D12 split-frame path associated with the synchronization problem encountered during testing. Native VRAM interoperability remains enabled, at the cost of one additional frame of latency.
+>
+> This is the known working configuration on the RX 6800. It is not a universal fix for every startup, performance or Frame Generation issue.
 
-d4r runs NVIDIA's official DLSS Super Resolution and experimental Ray Reconstruction in DirectX 12 games on AMD Radeon GPUs, on Linux (Proton) and Windows. OptiScaler hands the game's DLSS call to d4r, which runs the network on its own native engine, or through [ZLUDA](https://github.com/vosen/ZLUDA) with hand-written RDNA2/3/4 kernels where the engine doesn't cover the model.
+---
 
-- **Models:** DLSS 3 CNN (E), DLSS 4 transformer (K, default), DLSS 4.5 (M, L). Ray Reconstruction D/E/F is experimental. DLSS 5 is purposely not supported.
-- **Frame Generation:** NVIDIA's DLSS-G (2x-6x and FG Lite) on RDNA3 and RDNA4 ([docs](docs/frame-generation.md)).
-- **Games:** [supported games](SUPPORTED_GAMES.md).
+## What this project does
 
-> **Not affiliated with NVIDIA or AMD.** Contact: discord `._ayo` or the [d4r discord server](https://discord.gg/mgTWpSq8f5).
+The aim is to run **DLSS Super Resolution (SR) on AMD RDNA 2** using D4R through its ZLUDA/HIP route, integrated with OptiScaler.
 
-## Install
+In the tested configuration:
 
-The zips contain no NVIDIA files; the installers download the official ones from NVIDIA and verify their SHA-256 hashes.
+- D4R handles DLSS Super Resolution, using preset K.
+- OptiScaler provides the integration with the game.
+- Helix SR handles Frame Generation separately.
 
-There are two packages. The **plugin** (`-asi` zip) adds d4r to a stock OptiScaler nightly and is the one to try first: OptiScaler stays yours to update. The **full release** brings its own OptiScaler; use it if the plugin does not work in your game. It gets fixes, but new features go to the plugin.
+D4R is not the Frame Generation implementation used in this RX 6800 configuration.
 
-**Linux (Proton), plugin**
+## What was changed
 
-1. Extract `d4r-<version>-linux-asi.zip` anywhere.
-2. Run `bash install.sh` there and pick the game, or give its folder (needs curl, sha256sum and 7-Zip; no Python, sudo or ROCm). If the game has no OptiScaler, it offers to download the version d4r was tested with.
-3. Pick a Proton version in Steam (tested: GE-Proton11-17). No launch options needed.
+The work focused on a few specific compatibility issues:
 
-Full guide: [ASI guide](packaging/ASI_README.txt).
+- **HIP initialization:** D4R now discovers the existing HIP runtime early, allowing the game to start without the external PowerShell launcher.
+- **D3D12 synchronization:** an input-prefix fence was added to D4R's split-frame path to address a synchronization problem.
+- **Windows build:** DXC support enables native D3D12 shaders and VRAM interoperability, avoiding degraded builds without native shader support.
+- **OptiScaler integration:** an NGX loading adjustment allows D4R to load its own NGX core correctly.
 
-**Windows, plugin**
+The D3D12 split/fence changes passed the available WARP regression tests. The currently working gameplay configuration uses `FrameAge=1`, which bypasses that split-frame path. Therefore, the new fence has not been independently verified during gameplay.
 
-1. Put a current [OptiScaler nightly](https://github.com/optiscaler/OptiScaler-nightly/releases) in the game and run its `setup_windows.bat`.
-2. Extract `d4r-<version>-windows-asi.zip` anywhere, run `install.cmd` and pick the game.
-3. Launch the game and select DLSS.
+## About this work
 
-**Linux (Proton), full release**
+I'm a technology enthusiast, not a programmer. I encountered a compatibility problem and decided to investigate it with the help of GitHub Copilot. After many tests, log captures and analyses, we eventually obtained a working configuration.
 
-1. Extract `d4r-<version>.zip` next to the game's main `.exe`.
-2. Run `bash install.sh` there (needs curl, sha256sum and 7-Zip; no Python, sudo or ROCm).
-3. Pick a Proton version in Steam (tested: GE-Proton11-3). No launch options needed.
+Had I known from the beginning how much time this would take, I probably would never have started!
 
-When updating, replace `dxgi.dll`, `d4r_boot.dll`, `d3d12.dll`, `d3d12core.dll` and `d4r/nvngx.dll` together. Full guide: [D4R_README.txt](packaging/D4R_README.txt).
+I'm sharing the result in case it can be useful to other users or provide information to the original developers. There is no claim of perfection here: some frame-pacing irregularities remain, and further testing is welcome.
 
-**Windows, full release**
+## Installation
 
-1. Extract the Windows zip next to the game's main `.exe` (move any existing `dxgi.dll`/`OptiScaler.ini` out first).
-2. Run `install.cmd` (`install.bat` in the HIP/ZLUDA build).
-3. Launch the game and select DLSS.
+This is a **three-file integration package**, not a complete standalone installation of OptiScaler and D4R. A compatible OptiScaler installation is required.
 
-Needs Windows 10/11 and a current Adrenalin driver. Guides: [native D3D12](packaging/WINDOWS_README.txt), [HIP/ZLUDA](packaging/windows/WINDOWS_README.txt). Avoid anti-cheat games.
+Replace `<GameFolder>` with the directory containing the game's executable.
 
-## In game
+### The three files
 
-Open OptiScaler's menu (Insert):
+**1. OptiScaler proxy — `dxgi.dll`**
 
-- **DLSS model:** DLSS Settings → *Render Presets Override* → pick E, K, L or M → *Apply Changes*.
-- **FSR:** set *Upscaler (DX12)* to *FSR 3.X/4* (FSR 4.1 on RDNA3/4 under GE-Proton, else FSR 3.1).
+Place beside the game executable:
 
-Defaults live in `d4r/d4r.ini`. For accuracy over speed set `[Kernels] PreferAccuracy = true` ([numerics](docs/native-kernels.md#numerics)).
+`<GameFolder>\dxgi.dll`
 
-## Results
+The included proxy can be renamed to another DLL filename supported by OptiScaler and appropriate for the game's injection method. Use only one active proxy filename.
 
-RX 7700 XT, Linux, Ghost of Tsushima, 1440p, highest settings (2026-11-12):
+For an existing OptiScaler installation, back up the current proxy and its original-DLL chain target before replacing or renaming it.
 
-| Mode | K FPS | K GPU time | FSR 4.1.1 FPS | FSR GPU time |
-|---|---:|---:|---:|---:|
-| Native AA | 56.5 | 1.72 ms | 53.9 | 2.20 ms |
-| Quality | 73.7 | 1.66 ms | 70.4 | 2.19 ms |
-| Balanced | 78.0 | 1.64 ms | 74.1 | 2.16 ms |
-| Performance | 80.8 | 1.61 ms | 77.1 | 2.14 ms |
-| Ultra Performance | 85.7 | 1.57 ms | 78.9 | 2.09 ms |
+**2. D4R provider — `d4r.asi`**
 
-More (Windows, M/L, 1% lows): [performance](docs/performance.md), [videos](docs/videos.md).
+Place in:
 
-## GPU support
+`<GameFolder>\OptiScaler\plugins\d4r.asi`
 
-| GPUs | Native kernels |
-|---|---|
-| RDNA3 (RX 7000, gfx110x) and RDNA 3.5 iGPUs (gfx115x) | K, M, L |
-| RDNA4 (RX 9000, gfx120x) | K, M, L (native FP8) |
-| RDNA2 (RX 6000, Steam Deck, gfx103x) | K; engine RR preset F via `rr-f-gfx10` (`v_dot2`; Speed = fast uses the no-prune int8 DP4A fast model `rr-f-gfx10-fast` on the Vulkan engine route) |
-| RDNA1 and older | unsupported |
+**3. D4R NGX component — `nvngx.dll`**
 
-Anything else falls back to ZLUDA and can be much slower. Details: [native kernels](docs/native-kernels.md), [Windows GPU coverage](docs/windows-gpu-support.md).
+Place in:
 
-## How it works / building
+`<GameFolder>\OptiScaler\plugins\d4r\nvngx.dll`
 
-See [architecture](docs/architecture.md), [native engine](engine/README.md), [D3D12 engine](engine/d3d12/README.md) and [building](docs/building.md). `scripts/package_release.sh` and `scripts/package_release_windows.sh` build the release zips.
+### Existing files and configuration
 
-## Star History
+Preserve the existing D4R configuration:
 
-<a href="https://www.star-history.com/?type=date&repos=countervolts%2Fd4r">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=countervolts/d4r&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=countervolts/d4r&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=countervolts/d4r&type=date&legend=top-left" />
- </picture>
-</a>
+`<GameFolder>\OptiScaler\plugins\d4r\d4r.ini`
 
-## License
+For the tested configuration, keep:
 
-GNU General Public License, version 3 only (GPL-3.0-only; see [LICENSE](LICENSE)). The patches in `patches/` are offered under the licenses of the projects they modify: ZLUDA (Apache-2.0 or MIT) and vkd3d-proton (LGPL-2.1). See [NOTICE](NOTICE). The downloaded NVIDIA files and the kernels built from NVIDIA's code are not covered by this license.
+```ini
+[Latency]
+FrameAge=1
+```
+
+Do not replace or remove either of these existing files:
+
+- `<GameFolder>\OptiScaler\plugins\d4r\nvcuda.dll`
+- `<GameFolder>\OptiScaler\plugins\d4r\zluda\nvcuda.dll`
+
+Keep the existing HIP and ZLUDA runtime directories. They are not included in this package.
+
+The updated D4R build discovers the existing HIP runtime automatically, so the external PowerShell launcher is no longer required.
+
+## Testing and limitations
+
+The Windows x64 build was compiled using MSYS2 MinGW-w64 and pinned DXC.
+
+The following automated tests passed:
+
+- Early HIP runtime discovery.
+- D3D12 split command-list regression tests.
+- Native VRAM shader and input-prefix-fence WARP tests.
+
+The integration was also tested in The Blood of Dawnwalker on an AMD RX 6800 16 GB.
+
+D4R Super Resolution works in the reported configuration. Frame Generation appeared to work through Helix SR, but its complete provider and presentation pipeline has not been independently verified.
+
+Frame pacing is not yet perfect. Results on other GPUs, systems and games remain to be tested.
+
+## Project links
+
+- [This D4R fork](https://github.com/thommen/d4r_thommen)
+- [OptiScaler fork](https://github.com/thommen/OptiScaler_thommen)
+- [Original D4R project](https://github.com/countervolts/d4r)
+- [Original OptiScaler project](https://github.com/optiscaler/OptiScaler)
+
+This is an unofficial community effort and is not affiliated with or endorsed by NVIDIA or AMD. The original projects and their respective contributors retain authorship of their underlying software.
+
+See the repository's `LICENSE` and `NOTICE` files for licensing information.
