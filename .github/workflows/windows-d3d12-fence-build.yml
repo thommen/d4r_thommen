@@ -70,6 +70,8 @@ jobs:
           ./build/test_d3d12_split.exe --warp 2>&1 | tee d3d12-split-test.log
           g++ -std=c++20 -O2 -Itools -Ibuild/d3d12-split tools/test_d3d12_native_vram.cpp -ld3d12 -ldxgi -static -o build/test_d3d12_native_vram.exe
           ./build/test_d3d12_native_vram.exe --warp 2>&1 | tee d3d12-native-vram-test.log
+          g++ -std=c++20 -O2 -Itools tools/test_early_hip_path.cpp -static -o build/test_early_hip_path.exe
+          ./build/test_early_hip_path.exe 2>&1 | tee early-hip-path-test.log
       - name: Package deployment files
         shell: msys2 {0}
         run: |
@@ -80,7 +82,8 @@ jobs:
           cp build/d4r_nvngx.dll build/deploy/OptiScaler/plugins/d4r/nvngx.dll
           cp build/test_d3d12_split.exe build/deploy/verification/
           cp build/test_d3d12_native_vram.exe build/deploy/verification/
-          cp build-windows.log d3d12-split-test.log d3d12-native-vram-test.log build/deploy/verification/
+          cp build/test_early_hip_path.exe build/deploy/verification/
+          cp build-windows.log d3d12-split-test.log d3d12-native-vram-test.log early-hip-path-test.log build/deploy/verification/
           (
             cd build/deploy
             sha256sum OptiScaler/plugins/d4r.asi OptiScaler/plugins/d4r/nvngx.dll > SHA256SUMS.txt
