@@ -74,6 +74,12 @@ scripts/build_d4r_nvngx_shim.sh      # build/d4r_nvngx.dll   (needs x86_64-w64-m
 scripts/build_wine_nvcuda_bridge.sh  # build/wine-nvcuda/    (needs winegcc and winebuild)
 ```
 
+Native Windows shim builds also require DXC to compile the D3D12 VRAM conversion shaders. Put `dxc.exe` on `PATH`, set
+`DXC` to its path, or install the Vulkan SDK; the build now stops rather than silently producing a staging-only DLL.
+`D4R_ALLOW_NO_DXC=1` explicitly opts into that degraded fallback for diagnostics. The Windows fence workflow downloads
+a pinned DXC release, verifies its SHA-256, and tests both command-list synchronization and the generated shader
+round-trip on WARP. WARP does not validate AMD HIP's D3D12 external-memory import, which still requires an AMD device.
+
 The launcher builds the small NVAPI identity bridge (`scripts/build_d4r_nvapi_identity.sh`) itself.
 
 ## 4. Runtime directory

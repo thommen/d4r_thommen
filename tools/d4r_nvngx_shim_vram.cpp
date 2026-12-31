@@ -758,6 +758,8 @@ bool native_split_frame(Feature& feature, ID3D12GraphicsCommandList* list, uint3
         logf("frame %u: the native input-prefix fence could not be created", frame);
         return false;
     }
+    if (part.inputReadyState == nullptr)
+        part.inputReadyState = &feature.nativeInputReadyState[frame % kOutputSlots];
     // this slot's previous second part, kOutputSlots frames ago, must have run before its allocator is reused
     if (part.retire->GetCompletedValue() < part.retireValue)
     {
@@ -783,13 +785,24 @@ bool native_split_frame(Feature& feature, ID3D12GraphicsCommandList* list, uint3
         // a discarded second part never runs: its allocator is free again at once
         auto* discarded = static_cast<Feature::SplitPart*>(owner);
         if (!executed)
+        {
+            if (discarded->inputReadyState != nullptr)
+            {
+                uint64_t state = discarded->inputReadyState->load(std::memory_order_acquire);
+                if ((state & kNativeInputStateMask) == kNativeInputStatePending)
+                    discarded->inputReadyState->compare_exchange_strong(
+                        state, (state & ~kNativeInputStateMask) | kNativeInputStateDiscarded,
+                        std::memory_order_release, std::memory_order_relaxed);
+            }
             discarded->retire->Signal(discarded->retireValue);
+        }
     };
-    part.inputReadyFrame = inputReadyFence ? frame : 0;
+    part.inputReadyState->store(inputReadyFence ? native_input_state(frame, kNativeInputStatePending) : 0,
+                                std::memory_order_release);
     if (!d4r_split::begin(list, part.list, feature.splitFence, frame, part.retire, part.retireValue, done, &part,
                           beforeSecond, beforeOwner, inputReadyFence ? part.inputReady : nullptr, frame))
     {
-        part.inputReadyFrame = 0;
+        part.inputReadyState->store(0, std::memory_order_release);
         static std::atomic<unsigned> logged{0};
         if (logged.fetch_add(1) < 32)
         {
@@ -806,6 +819,8 @@ bool native_split_frame(Feature& feature, ID3D12GraphicsCommandList* list, uint3
         part.retire->Signal(part.retireValue);
         return false;
     }
+    if (inputReadyFence && !feature.nativeInputPrefixFenceLogged.exchange(true, std::memory_order_acq_rel))
+        logf("feature %u: native D3D12 input-prefix fence active", feature.handle.Id);
     if (back != nullptr) *back = part.list;
     return true;
 }

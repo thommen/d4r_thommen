@@ -14,6 +14,22 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+      - name: Download pinned DXC
+        shell: pwsh
+        run: |
+          $url = 'https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.10.2611/dxc_2026_11_26.zip'
+          $expectedSha256 = 'c3a3a2ae487b80907671eb2b141749a875fe316f50de228d1bf20eb96374f113'
+          $archive = Join-Path $env:RUNNER_TEMP 'dxc_2026_11_26.zip'
+          $destination = Join-Path $env:RUNNER_TEMP 'dxc-1.10.2611'
+          Invoke-WebRequest -Uri $url -OutFile $archive
+          $actualSha256 = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualSha256 -ne $expectedSha256) {
+            throw "DXC archive checksum mismatch: $actualSha256"
+          }
+          Expand-Archive -LiteralPath $archive -DestinationPath $destination -Force
+          if (-not (Test-Path -LiteralPath (Join-Path $destination 'bin\x64\dxc.exe'))) {
+            throw 'The pinned DXC archive does not contain bin\x64\dxc.exe.'
+          }
       - uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
@@ -30,29 +46,43 @@ jobs:
           VULKAN_INCLUDE: /mingw64/include
           MINGW_CXX: g++
           CLANG_CL: clang-cl
+          D4R_REQUIRE_DXC: '1'
         run: |
           set -o pipefail
+          export DXC="$(cygpath -u "$RUNNER_TEMP/dxc-1.10.2611/bin/x64/dxc.exe")"
+          test -x "$DXC"
           bash scripts/build_d4r_nvngx_shim.sh 2>&1 | tee build-windows.log
-      - name: Build and run the D3D12 split regression on WARP
+          test -s build/d3d12-split/to_canonical.h
+          test -s build/d3d12-split/from_canonical.h
+          ! grep -q D4R_NO_SPLIT_SHADERS build/d3d12-split/d4r_split_shaders.h
+          grep -q 'D3D12 split shaders: enabled' build-windows.log
+      - name: Build and run D3D12 regressions on WARP
         shell: msys2 {0}
         run: |
           set -o pipefail
           g++ -std=c++20 -O2 -Itools tools/test_d3d12_split.cpp -ld3d12 -ldxgi -static -o build/test_d3d12_split.exe
           ./build/test_d3d12_split.exe --warp 2>&1 | tee d3d12-split-test.log
-      - name: Record artifact hash
-        if: always()
+          g++ -std=c++20 -O2 -Itools -Ibuild/d3d12-split tools/test_d3d12_native_vram.cpp -ld3d12 -ldxgi -static -o build/test_d3d12_native_vram.exe
+          ./build/test_d3d12_native_vram.exe --warp 2>&1 | tee d3d12-native-vram-test.log
+      - name: Package deployment files
         shell: msys2 {0}
         run: |
-          if test -f build/d4r_nvngx.dll; then sha256sum build/d4r_nvngx.dll > build/d4r_nvngx.dll.sha256; fi
+          set -euo pipefail
+          cmp -s build/d4r.asi build/d4r_nvngx.dll
+          mkdir -p build/deploy/OptiScaler/plugins/d4r build/deploy/verification
+          cp build/d4r.asi build/deploy/OptiScaler/plugins/d4r.asi
+          cp build/d4r_nvngx.dll build/deploy/OptiScaler/plugins/d4r/nvngx.dll
+          cp build/test_d3d12_split.exe build/deploy/verification/
+          cp build/test_d3d12_native_vram.exe build/deploy/verification/
+          cp build-windows.log d3d12-split-test.log d3d12-native-vram-test.log build/deploy/verification/
+          (
+            cd build/deploy
+            sha256sum OptiScaler/plugins/d4r.asi OptiScaler/plugins/d4r/nvngx.dll > SHA256SUMS.txt
+            sha256sum --check SHA256SUMS.txt
+          )
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: d4r-windows-d3d12-fence
-          path: |
-            build/d4r_nvngx.dll
-            build/d4r/d4r_nvngx.dll
-            build/test_d3d12_split.exe
-            build/d4r_nvngx.dll.sha256
-            build-windows.log
-            d3d12-split-test.log
-          if-no-files-found: warn
+          name: d4r-windows-native-vram-fence
+          path: build/deploy/
+          if-no-files-found: error
+          retention-days: 90

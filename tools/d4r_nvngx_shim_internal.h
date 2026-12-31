@@ -1790,6 +1790,15 @@ struct EngineDxFeature
     std::chrono::steady_clock::time_point profileAt{}, profileRecordAt{}; // the last sampled evaluation's start
     std::chrono::steady_clock::time_point released{};
 };
+
+inline constexpr uint64_t kNativeInputStateMask = 0x3;
+inline constexpr uint64_t kNativeInputStatePending = 0x1;
+inline constexpr uint64_t kNativeInputStateDiscarded = 0x2;
+inline constexpr uint64_t native_input_state(uint32_t frame, uint64_t status)
+{
+    return (static_cast<uint64_t>(frame) << 2) | status;
+}
+
 struct Feature
 {
     NgxHandle handle = {}; // returned to the caller
@@ -1900,8 +1909,10 @@ struct Feature
         ID3D12Fence* retire = nullptr;
         uint64_t retireValue = 0;
         ID3D12Fence* inputReady = nullptr;
-        uint32_t inputReadyFrame = 0;
+        std::atomic<uint64_t>* inputReadyState = nullptr;
     } splitParts[kOutputSlots];
+    std::atomic<uint64_t> nativeInputReadyState[kOutputSlots]{};
+    std::atomic<bool> nativeInputPrefixFenceLogged{false};
     std::mutex splitMutex;
     uint64_t splitSignalled = 0; // under splitMutex
     D4rFrameCompletion splitCompletion; // under splitMutex; cancellation can finish out of order

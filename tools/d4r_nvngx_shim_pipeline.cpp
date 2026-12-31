@@ -2323,7 +2323,8 @@ bool wait_for_input_marker(Feature* feature, int slotIndex, uint32_t frame)
     const double predictedUs = feature->markerWaitEmaUs.load();
     double lastNotReadyUs = -1.0;
     Feature::SplitPart& nativeSplit = feature->splitParts[frame % kOutputSlots];
-    const bool hasNativePrefixFence = nativeSplit.inputReadyFrame == frame && nativeSplit.inputReady != nullptr;
+    const uint64_t pendingInputState = native_input_state(frame, kNativeInputStatePending);
+    const uint64_t discardedInputState = native_input_state(frame, kNativeInputStateDiscarded);
     // A later input marker does not prove this slot's copies were submitted:
     // the game may have discarded this frame's command list. Require its own
     // tag, otherwise stale input data can enter DLSS's temporal history.
@@ -2332,6 +2333,16 @@ bool wait_for_input_marker(Feature* feature, int slotIndex, uint32_t frame)
     {
         std::atomic_thread_fence(std::memory_order_acquire);
         const bool skipped = static_cast<int32_t>(*feature->markerValue - frame) > 0;
+        const uint64_t inputState = nativeSplit.inputReadyState != nullptr
+            ? nativeSplit.inputReadyState->load(std::memory_order_acquire) : 0;
+        const bool hasNativePrefixFence = inputState == pendingInputState && nativeSplit.inputReady != nullptr;
+        if (!feature->retiring.load() && *inputMarker != frame && inputState == discardedInputState)
+        {
+            logf("frame %u: native D3D12 input-prefix split was discarded before submission; dropping", frame);
+            slot.busy = false;
+            frame_retired(feature, frame);
+            return false;
+        }
         const uint64_t prefixValue = hasNativePrefixFence ? nativeSplit.inputReady->GetCompletedValue() : 0;
         if (!feature->retiring.load() && *inputMarker != frame && prefixValue == UINT64_MAX)
         {
@@ -2363,7 +2374,9 @@ bool wait_for_input_marker(Feature* feature, int slotIndex, uint32_t frame)
         d4r_sleep_us(fixedOverride ? fixedPoll
                                   : d4r_marker_poll_delay_us(predictedUs, lastNotReadyUs));
     }
-    if (*inputMarker != frame && hasNativePrefixFence)
+    if (*inputMarker != frame && nativeSplit.inputReadyState != nullptr &&
+        nativeSplit.inputReadyState->load(std::memory_order_acquire) == pendingInputState &&
+        nativeSplit.inputReady != nullptr)
         logf("frame %u: native D3D12 input-prefix fence reached while the readback marker remained at %u",
              frame, *inputMarker);
     if (!fixedOverride)

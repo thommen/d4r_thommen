@@ -2674,6 +2674,7 @@ NgxResult evaluate_unlocked(ID3D12GraphicsCommandList* list, const NgxHandle* ha
         logf("VRAM interop %s for this feature%s%s", p.vram ? "on" : "off",
              feature->split ? ", presenting each frame's own result (split frames)" : "",
              gpuWait ? ", GPU-side input wait on NGX's null stream (CPU waits for diagnostics/host input reads)" :
+             p.vram && feature->split && nativeVram ? ", using native D3D12 split/input fences" :
              p.vram ? ", waiting for input readiness with adaptive CPU polling (or explicit MarkerPollUs)" : "");
     }
     else if (feature->vram && !p.vram)

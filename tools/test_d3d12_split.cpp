@@ -116,10 +116,12 @@ static int run(ID3D12Device* device, D3D12_COMMAND_LIST_TYPE type) {
         // discarded: reset before execution drops the split
         check(SUCCEEDED(alloc[0]->Reset()) && SUCCEEDED(lists[0]->Reset(alloc[0].Get(), nullptr)), "reset");
         check(SUCCEEDED(alloc[1]->Reset()) && SUCCEEDED(lists[1]->Reset(alloc[1].Get(), nullptr)), "reset second");
-        check(d4r_split::begin(lists[0].Get(), lists[1].Get(), fence.Get(), 2, nullptr, 0, done, &d), "begin again");
+        check(d4r_split::begin(lists[0].Get(), lists[1].Get(), fence.Get(), 2, nullptr, 0, done, &d,
+                               nullptr, nullptr, prefix.Get(), 2), "begin again");
         lists[0]->Close();
         lists[0]->Reset(alloc[0].Get(), nullptr);
         check(d.discarded == 1 && d.executed == 1, "discard callback");
+        check(prefix->GetCompletedValue() < 2, "a discarded list signalled its input-prefix fence");
         lists[0]->Close();
         batch = lists[0].Get();
         queue->ExecuteCommandLists(1, &batch);

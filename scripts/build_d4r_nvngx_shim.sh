@@ -6,7 +6,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Native Windows (Git Bash or MSYS2): MSYS2's MinGW, the Vulkan SDK's headers and the HIP SDK (its clang-cl too) when
 # they are not given. The HIP SDK's short path: "Program Files" would split the unquoted include and library flags.
+NATIVE_WINDOWS=0
 if [[ "$(uname -s)" == MINGW* || "$(uname -s)" == MSYS* ]]; then
+  NATIVE_WINDOWS=1
   if ! command -v "${MINGW_CXX:-x86_64-w64-mingw32-g++}" >/dev/null && [[ -x /c/msys64/mingw64/bin/x86_64-w64-mingw32-g++ ]]; then
     export PATH="/c/msys64/mingw64/bin:$PATH"
   fi
@@ -40,12 +42,16 @@ for dir in vulkan vk_video; do
     cp -r "$VULKAN_INCLUDE/$dir" "$ROOT/build/vulkan-include/$dir"
 done
 # The native D3D12 VRAM path's shaders (tools/d4r_split_shaders.hlsl). Without dxc (DXC, PATH or the Vulkan SDK) the
-# header is empty and the shim stages through host memory on native Windows instead.
+# shim stages through host memory on native Windows instead. Native Windows builds fail closed unless that fallback
+# is explicitly requested; CI can also require DXC on any platform with D4R_REQUIRE_DXC=1.
 SPLIT_DIR="$ROOT/build/d3d12-split"
 mkdir -p "$SPLIT_DIR"
 DXC="${DXC:-$(command -v dxc || true)}"
 [[ -n "$DXC" || -z "${VULKAN_SDK:-}" ]] || DXC="$VULKAN_SDK/Bin/dxc.exe"
 [[ -n "$DXC" && -x "$DXC" ]] || DXC="$(dirname "$VULKAN_INCLUDE")/Bin/dxc.exe"
+if [[ "$NATIVE_WINDOWS" == 1 && "$DXC" =~ ^[A-Za-z]: ]]; then
+  DXC="$(cygpath -u "$DXC")"
+fi
 # A generated header is replaced only when its bytes changed. The shim's objects live on between runs, and a
 # header rewritten every time would ask every unit to compile again for nothing.
 write_if_changed() {
@@ -56,13 +62,20 @@ if [[ -x "$DXC" ]]; then
   : > "$SPLIT_DIR/d4r_split_shaders.h.new"
   for entry in to_canonical from_canonical; do
     "$DXC" -nologo -T cs_6_0 -E "$entry" -Vn "g_d4r_$entry" -Fh "$SPLIT_DIR/$entry.h.new" "$ROOT/tools/d4r_split_shaders.hlsl"
+    [[ -s "$SPLIT_DIR/$entry.h.new" ]]
     write_if_changed "$SPLIT_DIR/$entry.h" "$SPLIT_DIR/$entry.h.new"
     printf '#include "%s.h"\n' "$entry" >> "$SPLIT_DIR/d4r_split_shaders.h.new"
   done
   write_if_changed "$SPLIT_DIR/d4r_split_shaders.h" "$SPLIT_DIR/d4r_split_shaders.h.new"
+  printf 'D3D12 split shaders: enabled with %s\n' "$DXC"
 else
+  if [[ "${D4R_REQUIRE_DXC:-0}" == 1 || ( "$NATIVE_WINDOWS" == 1 && "${D4R_ALLOW_NO_DXC:-0}" != 1 ) ]]; then
+    echo "error: DXC is required for this build; set DXC to dxc.exe or explicitly opt into the degraded path with D4R_ALLOW_NO_DXC=1" >&2
+    exit 2
+  fi
   printf '// built without dxc: no native D3D12 VRAM path\n#define D4R_NO_SPLIT_SHADERS 1\n' > "$SPLIT_DIR/d4r_split_shaders.h.new"
   write_if_changed "$SPLIT_DIR/d4r_split_shaders.h" "$SPLIT_DIR/d4r_split_shaders.h.new"
+  printf 'D3D12 split shaders: disabled (explicit staging fallback)\n'
 fi
 PARAM_OBJECT="$ROOT/build/d4r_ngx_param_msvc.obj"
 # Dash-style options and a separate -o: MSYS2 (the native Windows build) would rewrite /flags as paths.
