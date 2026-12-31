@@ -1,6 +1,6 @@
 # D4R + OptiScaler for AMD RDNA 2
 
-## Experimental Windows integration tested on AMD RX 6800
+**Experimental D4R + OptiScaler integration for DLSS SR on AMD RDNA 2 via ZLUDA/HIP. Includes the upstream NGX redirection fix from D4R PR #70. Tested on RX 6800 16 GB. Shared for community testing.
 
 **Software versions**
 
@@ -57,7 +57,7 @@ The work focused on a few specific compatibility issues:
 - **HIP initialization:** D4R now discovers the existing HIP runtime early, allowing the game to start without the external PowerShell launcher.
 - **D3D12 synchronization:** an input-prefix fence was added to D4R's split-frame path to address a synchronization problem.
 - **Windows build:** DXC support enables native D3D12 shaders and VRAM interoperability, avoiding degraded builds without native shader support.
-- **OptiScaler integration:** an NGX loading adjustment allows D4R to load its own NGX core correctly.
+- **Important OptiScaler compatibility fix:** This integration also relies on the upstream D4R [PR #70](https://github.com/countervolts/d4r/pull/70), which fixes an NGX DLL redirection issue affecting D4R when used with OptiScaler. This was an essential step in getting the integration working.
 
 The D3D12 split/fence changes passed the available WARP regression tests. The currently working gameplay configuration uses `FrameAge=1`, which bypasses that split-frame path. Therefore, the new fence has not been independently verified during gameplay.
 
