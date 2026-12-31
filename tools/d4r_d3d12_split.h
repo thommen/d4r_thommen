@@ -3,7 +3,8 @@
 // run once the inputs recorded so far have executed, and the game's later work in the same list reads the result.
 // begin() splits the list at that point: whatever the game (or the shim) records into it afterwards goes into a
 // second list d4r owns, and ExecuteCommandLists submits the first part, a queue Wait until `fence` reaches `value`
-// (signalled once DLSS has written its result), then the second part. The game sees one list.
+// (signalled once DLSS has written its result), then the second part. An optional prefix fence signals after the
+// first part and before that wait. The game sees one list.
 //
 // While a list is split, its vtable pointer leads to a table of d4r's own: Close closes both parts and puts the list's
 // own table back, and every recording method (vtable slots from ClearState on) is a generic forwarding stub that
@@ -35,6 +36,8 @@ struct Split {
     ID3D12GraphicsCommandList* second = nullptr;
     ID3D12Fence* fence = nullptr;  // the second part waits until it reaches value
     uint64_t value = 0;
+    ID3D12Fence* prefixFence = nullptr; // signalled after the first part, before the result wait
+    uint64_t prefixValue = 0;
     ID3D12Fence* retire = nullptr; // signalled to retireValue on the same queue after the second part
     uint64_t retireValue = 0;
     bool closed = false;
@@ -162,6 +165,10 @@ inline void finish(Split& split, bool executed)
     split.done = nullptr;
     split.beforeSecond = nullptr;
     split.beforeOwner = nullptr;
+    if (split.prefixFence != nullptr)
+        split.prefixFence->Release();
+    split.prefixFence = nullptr;
+    split.prefixValue = 0;
 }
 
 inline HRESULT STDMETHODCALLTYPE close_hook(ID3D12GraphicsCommandList* list)
@@ -219,6 +226,8 @@ inline bool execute_hook(ID3D12CommandQueue* queue, UINT count, ID3D12CommandLis
         if (Split* split = found[i])
         {
             execute(queue, static_cast<UINT>(chunk.size()), chunk.data());
+            if (split->prefixFence != nullptr)
+                queue->Signal(split->prefixFence, split->prefixValue);
             if (split->beforeSecond != nullptr)
             {
                 split->beforeSecond(split->beforeOwner, queue);
@@ -270,7 +279,8 @@ inline bool install(ID3D12Device* device, const char** failure = nullptr)
 // free (nothing changes).
 inline bool begin(ID3D12GraphicsCommandList* list, ID3D12GraphicsCommandList* second, ID3D12Fence* fence,
                   uint64_t value, ID3D12Fence* retire, uint64_t retireValue, void (*done)(void*, bool), void* owner,
-                  void (*beforeSecond)(void*, ID3D12CommandQueue*) = nullptr, void* beforeOwner = nullptr)
+                  void (*beforeSecond)(void*, ID3D12CommandQueue*) = nullptr, void* beforeOwner = nullptr,
+                  ID3D12Fence* prefixFence = nullptr, uint64_t prefixValue = 0)
 {
     using namespace detail;
     if (!ready.load())
@@ -291,6 +301,10 @@ inline bool begin(ID3D12GraphicsCommandList* list, ID3D12GraphicsCommandList* se
         split.value = value;
         split.retire = retire;
         split.retireValue = retireValue;
+        split.prefixFence = prefixFence;
+        if (split.prefixFence != nullptr)
+            split.prefixFence->AddRef();
+        split.prefixValue = prefixValue;
         split.closed = false;
         split.done = done;
         split.owner = owner;

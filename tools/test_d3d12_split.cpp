@@ -55,8 +55,9 @@ static int run(ID3D12Device* device, D3D12_COMMAND_LIST_TYPE type) {
         check(SUCCEEDED(device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&dsvHeap))), "dsv heap");
         const D3D12_CPU_DESCRIPTOR_HANDLE dsv = dsvHeap->GetCPUDescriptorHandleForHeapStart();
         device->CreateDepthStencilView(depth.Get(), nullptr, dsv);
-        ComPtr<ID3D12Fence> fence, retire, idle;
+        ComPtr<ID3D12Fence> fence, prefix, retire, idle;
         check(SUCCEEDED(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence))), "fence");
+        check(SUCCEEDED(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&prefix))), "prefix fence");
         check(SUCCEEDED(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&retire))), "fence");
         check(SUCCEEDED(device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&idle))), "fence");
         HANDLE event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
@@ -72,7 +73,8 @@ static int run(ID3D12Device* device, D3D12_COMMAND_LIST_TYPE type) {
 
         // the game's list: copy words 0..63, split, copy words 64..127 and clear the depth target
         lists[0]->CopyBufferRegion(readback.Get(), 0, upload.Get(), 0, 256);
-        check(d4r_split::begin(lists[0].Get(), lists[1].Get(), fence.Get(), 1, retire.Get(), 1, done, &d), "begin");
+        check(d4r_split::begin(lists[0].Get(), lists[1].Get(), fence.Get(), 1, retire.Get(), 1, done, &d,
+                               nullptr, nullptr, prefix.Get(), 1), "begin");
         lists[0]->CopyBufferRegion(readback.Get(), 256, upload.Get(), 256, 256);
         if (direct) {  // graphics methods
             lists[0]->ClearDepthStencilView(dsv, D3D12_CLEAR_FLAG_DEPTH, 0.25f, 0, 0, nullptr);
@@ -91,8 +93,14 @@ static int run(ID3D12Device* device, D3D12_COMMAND_LIST_TYPE type) {
         queue->Signal(idle.Get(), 1);
         check(d.executed == 1, "executed callback");
         check(d4r_submit::detail::vtable_of(lists[0].Get()) == own, "the list has its own vtable again");
+        check(wait(prefix.Get(), 1, 10000), "the input-prefix fence did not signal before the result wait");
         check(!wait(retire.Get(), 1, 300), "the second part ran before the fence was signalled");
         uint32_t* rb = nullptr;
+        check(SUCCEEDED(readback->Map(0, nullptr, reinterpret_cast<void**>(&rb))), "map prefix readback");
+        bool prefixCopied = true;
+        for (int i = 0; i < 64; ++i) prefixCopied &= rb[i] == 0x1000u + i;
+        readback->Unmap(0, nullptr);
+        check(prefixCopied, "the prefix fence signalled before the input copy completed");
         fence->Signal(1);
         check(wait(retire.Get(), 1, 10000) && wait(idle.Get(), 1, 10000), "second part never ran");
         check(SUCCEEDED(readback->Map(0, nullptr, reinterpret_cast<void**>(&rb))), "map readback");

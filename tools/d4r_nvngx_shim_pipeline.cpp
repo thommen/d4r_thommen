@@ -2311,8 +2311,8 @@ static void run_evaluation(Feature* feature, int slotIndex, uint32_t frame, Fram
     post_publish(feature, hostIndex, frame, params, timing);
 }
 
-// Waits for this frame's own input marker (the GPU reached the game's input copies). false: the frame was
-// dropped (retired feature, skipped submission, timeout) and has been retired here.
+// Waits for this frame's input copies. Native D3D12 split frames use a queue fence placed between the input prefix
+// and the split's DLSS-result wait; the mapped marker remains the fallback. false: the frame was dropped.
 
 bool wait_for_input_marker(Feature* feature, int slotIndex, uint32_t frame)
 {
@@ -2322,6 +2322,8 @@ bool wait_for_input_marker(Feature* feature, int slotIndex, uint32_t frame)
     static const unsigned fixedPoll = env_uint("D4R_SHIM_MARKER_POLL_US", 200);
     const double predictedUs = feature->markerWaitEmaUs.load();
     double lastNotReadyUs = -1.0;
+    Feature::SplitPart& nativeSplit = feature->splitParts[frame % kOutputSlots];
+    const bool hasNativePrefixFence = nativeSplit.inputReadyFrame == frame && nativeSplit.inputReady != nullptr;
     // A later input marker does not prove this slot's copies were submitted:
     // the game may have discarded this frame's command list. Require its own
     // tag, otherwise stale input data can enter DLSS's temporal history.
@@ -2330,15 +2332,27 @@ bool wait_for_input_marker(Feature* feature, int slotIndex, uint32_t frame)
     {
         std::atomic_thread_fence(std::memory_order_acquire);
         const bool skipped = static_cast<int32_t>(*feature->markerValue - frame) > 0;
+        const uint64_t prefixValue = hasNativePrefixFence ? nativeSplit.inputReady->GetCompletedValue() : 0;
+        if (!feature->retiring.load() && *inputMarker != frame && prefixValue == UINT64_MAX)
+        {
+            logf("frame %u: native D3D12 input-prefix fence reports device removal; dropping", frame);
+            slot.busy = false;
+            frame_retired(feature, frame);
+            return false;
+        }
         // The GPU may have filled our slot between the loop condition and
         // the aggregate-marker read. Recheck before deciding it was skipped.
-        if (*inputMarker == frame && !feature->retiring.load())
+        if ((*inputMarker == frame ||
+             (hasNativePrefixFence && prefixValue >= frame)) && !feature->retiring.load())
             break;
-        if (feature->retiring.load() || skipped || std::chrono::steady_clock::now() - start > std::chrono::seconds(5))
+        if (feature->retiring.load() || (!hasNativePrefixFence && skipped) ||
+            std::chrono::steady_clock::now() - start > std::chrono::seconds(5))
         {
-            logf("frame %u: %s waiting for GPU marker (at %u); dropping", frame,
-                 feature->retiring.load() ? "feature retired while" : skipped ? "input submission skipped while" : "timed out",
-                 *inputMarker);
+            logf("frame %u: %s waiting for input readiness (marker at %u%s); dropping", frame,
+                 feature->retiring.load() ? "feature retired while"
+                                          : !hasNativePrefixFence && skipped ? "input submission skipped while"
+                                                                             : "timed out",
+                 *inputMarker, hasNativePrefixFence ? ", native prefix fence not reached" : "");
             slot.busy = false;
             frame_retired(feature, frame);
             return false;
@@ -2349,6 +2363,9 @@ bool wait_for_input_marker(Feature* feature, int slotIndex, uint32_t frame)
         d4r_sleep_us(fixedOverride ? fixedPoll
                                   : d4r_marker_poll_delay_us(predictedUs, lastNotReadyUs));
     }
+    if (*inputMarker != frame && hasNativePrefixFence)
+        logf("frame %u: native D3D12 input-prefix fence reached while the readback marker remained at %u",
+             frame, *inputMarker);
     if (!fixedOverride)
     {
         const double waitedUs = std::chrono::duration<double, std::micro>(ProfileClock::now() - start).count();

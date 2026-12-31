@@ -701,6 +701,7 @@ void free_orphan(OrphanedSplitPart* orphan)
     if (orphan->part.list != nullptr) orphan->part.list->Release();
     if (orphan->part.allocator != nullptr) orphan->part.allocator->Release();
     if (orphan->part.retire != nullptr) orphan->part.retire->Release();
+    if (orphan->part.inputReady != nullptr) orphan->part.inputReady->Release();
     if (orphan->fence != nullptr) orphan->fence->Release();
     delete orphan;
 }
@@ -733,7 +734,9 @@ void orphan_finished(void* context, bool executed)
 // `back`, when not null, receives that second list, which is open and must be recorded into before the game closes
 // `list`.
 
-bool native_split_frame(Feature& feature,  ID3D12GraphicsCommandList* list,  uint32_t frame,  void (*beforeSecond)(void*, ID3D12CommandQueue*),  void* beforeOwner,  ID3D12GraphicsCommandList** back)
+bool native_split_frame(Feature& feature, ID3D12GraphicsCommandList* list, uint32_t frame,
+                        void (*beforeSecond)(void*, ID3D12CommandQueue*), void* beforeOwner,
+                        ID3D12GraphicsCommandList** back, bool inputReadyFence)
 {
     reap_orphaned_splits();
     Feature::SplitPart& part = feature.splitParts[frame % kOutputSlots];
@@ -748,6 +751,12 @@ bool native_split_frame(Feature& feature,  ID3D12GraphicsCommandList* list,  uin
             return false;
         }
         part.list->Close();
+    }
+    if (inputReadyFence && part.inputReady == nullptr &&
+        FAILED(g.device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&part.inputReady))))
+    {
+        logf("frame %u: the native input-prefix fence could not be created", frame);
+        return false;
     }
     // this slot's previous second part, kOutputSlots frames ago, must have run before its allocator is reused
     if (part.retire->GetCompletedValue() < part.retireValue)
@@ -776,9 +785,11 @@ bool native_split_frame(Feature& feature,  ID3D12GraphicsCommandList* list,  uin
         if (!executed)
             discarded->retire->Signal(discarded->retireValue);
     };
+    part.inputReadyFrame = inputReadyFence ? frame : 0;
     if (!d4r_split::begin(list, part.list, feature.splitFence, frame, part.retire, part.retireValue, done, &part,
-                          beforeSecond, beforeOwner))
+                          beforeSecond, beforeOwner, inputReadyFence ? part.inputReady : nullptr, frame))
     {
+        part.inputReadyFrame = 0;
         static std::atomic<unsigned> logged{0};
         if (logged.fetch_add(1) < 32)
         {
@@ -832,6 +843,7 @@ void release_native_split(Feature& feature)
         if (part.list != nullptr) part.list->Release();
         if (part.allocator != nullptr) part.allocator->Release();
         if (part.retire != nullptr) part.retire->Release();
+        if (part.inputReady != nullptr) part.inputReady->Release();
         part = Feature::SplitPart{};
     }
     if (feature.splitFence != nullptr)

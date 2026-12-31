@@ -198,7 +198,9 @@ bool create_native_vram_buffer(VramBuffer& target, size_t bytes);
 void record_native_inputs(ID3D12GraphicsCommandList* list, InputSlot& slot, ID3D12Resource* const* inputs, const Plane* planes, const D3D12_RESOURCE_STATES* states, int count);
 void record_native_output(Feature& feature, unsigned slotIndex, ID3D12GraphicsCommandList* list, ID3D12Resource* output, D3D12_RESOURCE_STATES outputState);
 bool create_native_split(Feature& feature);
-bool native_split_frame(Feature& feature, ID3D12GraphicsCommandList* list, uint32_t frame, void (*beforeSecond)(void*, ID3D12CommandQueue*) = nullptr, void* beforeOwner = nullptr, ID3D12GraphicsCommandList** back = nullptr);
+bool native_split_frame(Feature& feature, ID3D12GraphicsCommandList* list, uint32_t frame,
+                        void (*beforeSecond)(void*, ID3D12CommandQueue*) = nullptr, void* beforeOwner = nullptr,
+                        ID3D12GraphicsCommandList** back = nullptr, bool inputReadyFence = false);
 void release_native_split(Feature& feature);
 int device_local_type(uint32_t typeBits);
 bool take_pooled_vram_buffer(VramBuffer& target, size_t bytes, uint8_t kind = 0);
@@ -1897,6 +1899,8 @@ struct Feature
         ID3D12GraphicsCommandList* list = nullptr;
         ID3D12Fence* retire = nullptr;
         uint64_t retireValue = 0;
+        ID3D12Fence* inputReady = nullptr;
+        uint32_t inputReadyFrame = 0;
     } splitParts[kOutputSlots];
     std::mutex splitMutex;
     uint64_t splitSignalled = 0; // under splitMutex

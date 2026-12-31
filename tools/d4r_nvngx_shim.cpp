@@ -2924,7 +2924,7 @@ NgxResult evaluate_unlocked(ID3D12GraphicsCommandList* list, const NgxHandle* ha
     if (p.vram && feature->split && p.gpuInputMarker && feature->gpuCompletion)
         p.split = p.gpuCompletion = record_gpu_completion_wait(*feature, list, frame);
     if (p.vram && feature->split && !p.gpuCompletion)
-        p.split = nativeVram ? native_split_frame(*feature, list, frame)
+        p.split = nativeVram ? native_split_frame(*feature, list, frame, nullptr, nullptr, nullptr, true)
                              : SUCCEEDED(g_vk.split->SplitCommandListForExternalWait(
                                    list, reinterpret_cast<UINT64>(feature->splitSemaphore), frame));
     if (!p.split)
