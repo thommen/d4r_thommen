@@ -135,13 +135,16 @@ static int run(ID3D12Device* device)
         auto* words = reinterpret_cast<uint32_t*>(mapped);
         for (UINT i = 0; i < 256; ++i)
             words[i] = 0x1000 + i;
-        auto* pixels = reinterpret_cast<float*>(mapped + 1024);
-        for (UINT i = 0; i < kWidth * kHeight; ++i)
+        for (UINT y = 0; y < kHeight; ++y)
         {
-            pixels[i * 4 + 0] = 0.25f;
-            pixels[i * 4 + 1] = 0.5f;
-            pixels[i * 4 + 2] = 0.75f;
-            pixels[i * 4 + 3] = 1.0f;
+            auto* pixels = reinterpret_cast<float*>(mapped + 1024 + y * kRowPitch);
+            for (UINT x = 0; x < kWidth; ++x)
+            {
+                pixels[x * 4 + 0] = 0.25f;
+                pixels[x * 4 + 1] = 0.5f;
+                pixels[x * 4 + 2] = 0.75f;
+                pixels[x * 4 + 3] = 1.0f;
+            }
         }
         upload->Unmap(0, nullptr);
 

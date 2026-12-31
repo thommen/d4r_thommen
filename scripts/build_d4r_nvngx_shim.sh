@@ -47,10 +47,23 @@ done
 SPLIT_DIR="$ROOT/build/d3d12-split"
 mkdir -p "$SPLIT_DIR"
 DXC="${DXC:-$(command -v dxc || true)}"
-[[ -n "$DXC" || -z "${VULKAN_SDK:-}" ]] || DXC="$VULKAN_SDK/Bin/dxc.exe"
-[[ -n "$DXC" && -x "$DXC" ]] || DXC="$(dirname "$VULKAN_INCLUDE")/Bin/dxc.exe"
 if [[ "$NATIVE_WINDOWS" == 1 && "$DXC" =~ ^[A-Za-z]: ]]; then
   DXC="$(cygpath -u "$DXC")"
+fi
+if [[ -n "$DXC" && ! -x "$DXC" ]]; then
+  DXC=""
+fi
+if [[ -z "$DXC" && -n "${VULKAN_SDK:-}" ]]; then
+  DXC="$VULKAN_SDK/Bin/dxc.exe"
+  if [[ "$NATIVE_WINDOWS" == 1 && "$DXC" =~ ^[A-Za-z]: ]]; then
+    DXC="$(cygpath -u "$DXC")"
+  fi
+fi
+if [[ -z "$DXC" ]]; then
+  DXC="$(dirname "$VULKAN_INCLUDE")/Bin/dxc.exe"
+  if [[ "$NATIVE_WINDOWS" == 1 && "$DXC" =~ ^[A-Za-z]: ]]; then
+    DXC="$(cygpath -u "$DXC")"
+  fi
 fi
 # A generated header is replaced only when its bytes changed. The shim's objects live on between runs, and a
 # header rewritten every time would ask every unit to compile again for nothing.
