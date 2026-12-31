@@ -1,5 +1,36 @@
 # d4r (dlss 4 radeon)
 
+## Experimental OptiScaler integration for AMD RX 6800
+
+This is an unofficial, experimental Windows integration between D4R 0.2.1
+and a compatible [OptiScaler fork](https://github.com/thommen/OptiScaler_thommen),
+tested on an AMD Radeon RX 6800 16 GB (RDNA 2). It was encountered while
+playing *The Blood of Dawnwalker*; it was not selected as a formal benchmark.
+
+The working configuration used D4R's ZLUDA/HIP route, `FrameAge=1`, DLSS
+Super Resolution preset K and Helix SR for Frame Generation. D4R provides
+Super Resolution; D4R is not the DLSS Frame Generation implementation in this
+configuration.
+
+The D4R candidate build is commit
+[`bc5eafbc6b62412e25d175363d2ef17ab06eb43b`](https://github.com/thommen/d4r_thommen/commit/bc5eafbc6b62412e25d175363d2ef17ab06eb43b).
+The included OptiScaler proxy is a compatibility-build candidate from commit
+[`58890d48f8085f596990e408638317a2948c8a96`](https://github.com/thommen/OptiScaler_thommen/commit/58890d48f8085f596990e408638317a2948c8a96),
+not an independently confirmed copy of the exact OptiScaler Nightly used in
+the successful gameplay run.
+
+This three-binary package is experimental and is shared for community testing
+and feedback. It is not a universal compatibility claim or a perfect solution.
+Some frame-pacing irregularity remains under investigation. The existing
+`d4r.ini`, `[Latency] FrameAge=1`, both `nvcuda.dll` files and HIP/ZLUDA
+runtime directories must be preserved.
+
+Links:
+[D4R fork](https://github.com/thommen/d4r_thommen),
+[OptiScaler fork](https://github.com/thommen/OptiScaler_thommen),
+[original D4R](https://github.com/countervolts/d4r),
+[original OptiScaler](https://github.com/optiscaler/OptiScaler).
+
 want to run xess (xmx) on radeon? check out [x4r](https://github.com/countervolts/x4r)!
 
 nightly releases for d4r can be found [here](https://github.com/countervolts/d4r-nightly)
